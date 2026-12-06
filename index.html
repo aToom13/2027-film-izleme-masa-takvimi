@@ -1,0 +1,1674 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 Film İzleme Masa Takvimi</title>
+
+  <link rel="stylesheet" href="assets/calendar.css" />
+  <script defer src="assets/html2canvas.min.js"></script>
+  <script defer src="assets/jspdf.umd.min.js"></script>
+
+  <style>
+    /* ==========================================================================
+       TEMEL YAZI TİPLERİ VE ÜST ARAÇ ÇUBUĞU DEĞİŞKENLERİ
+       ========================================================================== */
+    :root {
+      --font-display: 'Cinzel', 'Playfair Display', serif;
+      --font-serif: 'Playfair Display', serif;
+      --font-sans: 'Plus Jakarta Sans', sans-serif;
+
+      --app-bg: #0c0f16;
+      --toolbar-bg: rgba(16, 20, 29, 0.95);
+      --toolbar-border: rgba(212, 175, 55, 0.34);
+      --toolbar-text: #f8fafc;
+      --toolbar-muted: #94a3b8;
+      --toolbar-accent: #d4af37;
+      --toolbar-accent-fg: #141008;
+    }
+
+    body.theme-dark12 {
+      --app-bg: #0b0e14;
+      --toolbar-bg: rgba(15, 19, 28, 0.95);
+      --toolbar-border: rgba(212, 175, 55, 0.32);
+      --toolbar-text: #f8fafc;
+      --toolbar-muted: #94a3b8;
+      --toolbar-accent: #d4af37;
+      --toolbar-accent-fg: #141008;
+    }
+
+    body.theme-pastel12 {
+      --app-bg: #ebe7e1;
+      --toolbar-bg: rgba(252, 249, 245, 0.96);
+      --toolbar-border: rgba(120, 113, 108, 0.25);
+      --toolbar-text: #292524;
+      --toolbar-muted: #78716c;
+      --toolbar-accent: #c06c84;
+      --toolbar-accent-fg: #ffffff;
+    }
+
+    body.theme-gold {
+      --app-bg: #180409;
+      --toolbar-bg: rgba(36, 7, 15, 0.95);
+      --toolbar-border: rgba(212, 175, 55, 0.36);
+      --toolbar-text: #fdf8f0;
+      --toolbar-muted: #b89d82;
+      --toolbar-accent: #d4af37;
+      --toolbar-accent-fg: #1b050a;
+    }
+
+    body {
+      background-color: var(--app-bg);
+      font-family: var(--font-sans);
+      color: var(--toolbar-text);
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      transition: background-color 0.35s ease, color 0.35s ease;
+    }
+
+    .font-display-theme {
+      font-family: var(--font-display);
+    }
+
+    .font-serif-theme {
+      font-family: var(--font-serif);
+    }
+
+    /* ==========================================================================
+       A4 YATAY MASA TAKVİMİ YAPRAĞI (297mm x 210mm Oranı)
+       Her yaprak kendi lokal CSS değişkenlerini kullanır
+       ========================================================================== */
+    .calendar-sheet {
+      width: 100%;
+      max-width: 1080px;
+      aspect-ratio: 297 / 210;
+      min-height: 730px;
+      background: var(--sheet-bg);
+      background-image: var(--sheet-gradient);
+      color: var(--text-main);
+      border: 1px solid var(--border-gold);
+      position: relative;
+      overflow: hidden;
+      transition: all 0.35s ease;
+    }
+
+    @media screen and (max-width: 1023px) {
+      .calendar-sheet {
+        aspect-ratio: auto;
+        min-height: auto;
+      }
+    }
+
+    @media (hover: none) {
+      .poster-action {
+        opacity: 1;
+      }
+      .poster-change-label {
+        display: none;
+      }
+    }
+
+    /* ==========================================================================
+       PDF ÇIKTI VE YAZDIRMA MODU (A4 Landscape Sabit Boyut)
+       ========================================================================== */
+    .pdf-export-active main {
+      width: 1080px;
+      margin: 0;
+      padding: 0;
+    }
+
+    .pdf-export-active .calendar-sheet {
+      width: 1080px;
+      height: 764px;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .pdf-export-active .no-print,
+    .pdf-export-active .empty-slot-ui {
+      display: none !important;
+    }
+
+    .pdf-export-active .poster-slot-empty {
+      border-style: solid;
+      opacity: 0.32;
+    }
+
+    .pdf-export-active .poster-caption-empty {
+      visibility: hidden;
+    }
+
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 0;
+      }
+      body {
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      main {
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: none !important;
+      }
+      #calendar-print-container {
+        display: block;
+      }
+      .calendar-sheet {
+        display: flex !important;
+        width: 297mm !important;
+        height: 210mm !important;
+        max-width: none !important;
+        min-height: 0 !important;
+        break-inside: avoid;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        page-break-after: always;
+        break-after: page;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .calendar-sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .poster-slot-empty .empty-slot-ui {
+        display: none !important;
+      }
+      .poster-slot-empty {
+        border-style: solid;
+        opacity: 0.32;
+      }
+      .poster-caption-empty {
+        visibility: hidden !important;
+      }
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(145, 145, 145, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="theme-dark12 antialiased">
+
+  <!-- ========================================================================
+       ÜST KONTROL ÇUBUĞU (PDF ve Yazdırma Çıktısında Gizlenir)
+       ======================================================================== -->
+  <header id="top-control-bar"
+          class="no-print sticky top-0 z-40 backdrop-blur-md border-b transition-colors duration-300"
+          style="background: var(--toolbar-bg); border-color: var(--toolbar-border);">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      
+      <!-- Sol: Marka Başlığı -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shadow-md transition-colors"
+             style="background: var(--toolbar-accent); color: var(--toolbar-accent-fg);">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="2"></circle>
+            <circle cx="12" cy="7" r="1.2" fill="currentColor"></circle>
+            <circle cx="16.3" cy="9.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="16.3" cy="14.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="12" cy="17" r="1.2" fill="currentColor"></circle>
+            <circle cx="7.7" cy="14.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="7.7" cy="9.5" r="1.2" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display-theme text-sm sm:text-base font-bold tracking-wide" style="color: var(--toolbar-text);">
+            2027 Film İzleme Masa Takvimi
+          </h1>
+          <p class="text-[11px] hidden sm:block" style="color: var(--toolbar-muted);">
+            12 Aya Özel Karanlık &amp; Pastel Temalar • Kişisel Afiş Yuvaları
+          </p>
+        </div>
+      </div>
+
+      <!-- Sağ: 3 Tema Seçici + Yazdır + PDF İndir -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Tema Seçenekleri -->
+        <div class="flex flex-wrap items-center p-1 rounded-xl border gap-1"
+             style="background: rgba(128,128,128,0.08); border-color: var(--toolbar-border);">
+          <button id="btn-theme-dark12" type="button" onclick="setTheme('dark12')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer">
+            <span>🌑 12 Ay Karanlık</span>
+          </button>
+
+          <button id="btn-theme-pastel12" type="button" onclick="setTheme('pastel12')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer">
+            <span>🌸 12 Ay Pastel</span>
+          </button>
+
+          <button id="btn-theme-gold" type="button" onclick="setTheme('gold')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer">
+            <span>🍷 Altın-Bordo</span>
+          </button>
+        </div>
+
+        <!-- Yazdır Butonu -->
+        <button type="button" onclick="window.print()" aria-label="Yazdır"
+                title="Tarayıcı Yazdır / PDF Kaydet"
+                class="px-3 py-2 rounded-xl text-xs font-semibold border hover:opacity-90 transition-all flex items-center gap-1.5 cursor-pointer"
+                style="border-color: var(--toolbar-border); color: var(--toolbar-text);">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+          <span class="hidden md:inline">Yazdır</span>
+        </button>
+
+        <!-- PDF İndir (.pdf) Butonu -->
+        <button id="btn-download-pdf" type="button" onclick="downloadCalendarPDF()"
+                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-lg hover:opacity-95 active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer"
+                style="background: var(--toolbar-accent); color: var(--toolbar-accent-fg);">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>PDF İndir (.pdf)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Alt Şerit: Kapak + 12 Ay Navigasyonu & Görünüm Modu -->
+    <div class="border-t px-4 py-2 overflow-x-auto" style="border-color: var(--toolbar-border);">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+        <nav id="month-nav-pills" class="flex items-center gap-1">
+          <!-- JS tarafından doldurulur -->
+        </nav>
+
+        <div class="flex items-center gap-3 text-[11px] whitespace-nowrap" style="color: var(--toolbar-muted);">
+          <span id="stats-summary">Yüklenen Afiş: 0 • İzlenen: 0</span>
+          <button type="button" onclick="clearAllPosters()" class="underline hover:opacity-80 cursor-pointer">
+            Tümünü Sıfırla
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       ANA ÇALIŞMA ALANI (Kapak + 12 Aylık Takvim Yaprakları)
+       ======================================================================== -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-10">
+    <div id="calendar-print-container" class="flex flex-col items-center gap-8 sm:gap-12">
+      <!-- Kapak Sayfası (Sayfa 1) + 12 Ay (Sayfa 2-13) JS tarafından oluşturulur -->
+    </div>
+  </main>
+
+  <!-- Gizli Dosya Seçici (Cihazdan Film Afişi Yüklemek İçin) -->
+  <input type="file" id="poster-upload-input" accept="image/*" class="hidden" onchange="onPosterFileSelected(event)" />
+
+  <!-- Gün İşaretleme / Gösterim Notu Modalı (PDF'te Gizlenir) -->
+  <dialog id="day-note-modal" aria-labelledby="day-modal-title"
+          class="no-print w-[calc(100%-2rem)] max-w-sm rounded-2xl p-5 border shadow-2xl backdrop:bg-black/70"
+          style="background: var(--toolbar-bg); border-color: var(--toolbar-accent); color: var(--toolbar-text);">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="day-modal-title" class="font-display-theme text-base font-bold" style="color: var(--toolbar-accent);">
+          1 Ocak 2027
+        </h3>
+        <button type="button" onclick="closeDayModal()" aria-label="Kapat" class="text-sm opacity-70 hover:opacity-100 cursor-pointer">✕</button>
+      </div>
+      <label class="flex items-center gap-2 text-xs font-medium mb-3 cursor-pointer">
+        <input type="checkbox" id="day-modal-dot" class="rounded accent-amber-500" />
+        <span>Bu güne sinema yıldızı (★) ekle</span>
+      </label>
+      <input type="text" id="day-modal-text" maxlength="22" aria-label="Gösterim notu"
+             placeholder="Kısa gösterim notu (ör. Galası, Maraton)..."
+             class="w-full rounded-xl px-3 py-2 text-xs border outline-none mb-4"
+             style="background: rgba(128,128,128,0.12); border-color: var(--toolbar-border); color: var(--toolbar-text);" />
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeDayModal()"
+                class="px-3 py-1.5 rounded-lg text-xs border cursor-pointer"
+                style="border-color: var(--toolbar-border); color: var(--toolbar-muted);">
+          Vazgeç
+        </button>
+        <button type="button" onclick="saveDayModal()"
+                class="px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                style="background: var(--toolbar-accent); color: var(--toolbar-accent-fg);">
+          Kaydet
+        </button>
+      </div>
+  </dialog>
+
+  <!-- PDF Hazırlanıyor Yükleme Ekranı -->
+  <div id="pdf-loading-overlay" role="status"
+       class="no-print fixed inset-0 z-50 hidden flex-col items-center justify-center bg-black/85 backdrop-blur-md text-white p-4 text-center">
+    <div class="w-12 h-12 rounded-full border-4 border-t-transparent animate-spin mb-4"
+         style="border-color: var(--toolbar-accent); border-top-color: transparent;"></div>
+    <p class="font-display-theme text-lg font-bold tracking-wide">2027 Film İzleme Masa Takvimi Oluşturuluyor...</p>
+    <p class="text-xs text-gray-300 mt-1.5 max-w-md">
+      Kapak sayfası ve 12 aylık takvim yaprakları aktif temanız ve yüklediğiniz film afişleriyle A4 yatay PDF formatına dönüştürülüyor.
+    </p>
+  </div>
+
+  <!-- Bildirim Toast Kutusu -->
+  <div id="toast-notification" role="status"
+       class="no-print fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-300">
+    <div class="px-4 py-2.5 rounded-xl shadow-2xl border text-xs font-semibold flex items-center gap-2"
+         style="background: var(--toolbar-bg); border-color: var(--toolbar-accent); color: var(--toolbar-text);">
+      <span class="w-2 h-2 rounded-full" style="background: var(--toolbar-accent);"></span>
+      <span id="toast-text">İşlem tamamlandı</span>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 2027 FİLM İZLEME MASA TAKVİMİ
+     * - Üç Tema Modu:
+     *   1) 'dark12'   : 12 Ay Özel Karanlık Renk Paleti (Her ay kendine özgü zengin koyu ton)
+     *   2) 'pastel12' : 12 Ay Özel Pastel Renk Paleti (Her ay kendine özgü yumuşak pastel ton)
+     *   3) 'gold'     : Klasik Sinematik Altın-Bordo (Tüm sayfalarda sabit)
+     * - Kapak Sayfası: Süslü çift çerçeve, köşe motifleri, rozet, sinema makarası ve klaket amblemi;
+     *   istenen açıklama paragrafı ve 3 alt bilgi kutusu kaldırılmış.
+     * - 12 Aylık Takvim + Sağda 8'li Boş Film Afişi Yuvaları (2x4)
+     */
+
+    const STORAGE_KEY = 'film_masa_takvimi_2027_state_v5';
+
+    // Kapak & Sabit Temalar
+    const COVER_PALETTES = {
+      dark12: {
+        sheetBg: '#0f172a',
+        sheetGradient: 'radial-gradient(circle at 50% 25%, #1e293b 0%, #0f172a 65%, #070b14 100%)',
+        cardBg: 'rgba(248, 250, 252, 0.05)',
+        borderGold: 'rgba(212, 175, 55, 0.48)',
+        borderSubtle: 'rgba(212, 175, 55, 0.22)',
+        textMain: '#f8fafc',
+        textSecondary: '#e2e8f0',
+        textMuted: '#94a3b8',
+        accent: '#d4af37',
+        accentLight: '#f3d57a',
+        accentSoft: 'rgba(212, 175, 55, 0.14)',
+        calHeaderBg: 'rgba(212, 175, 55, 0.16)',
+        calCellBg: 'rgba(248, 250, 252, 0.04)',
+        calWeekend: '#f3d57a',
+        badgeFg: '#141008'
+      },
+      pastel12: {
+        sheetBg: '#fbf8f4',
+        sheetGradient: 'linear-gradient(135deg, #fbf8f4 0%, #f3e7ea 50%, #e6efe9 100%)',
+        cardBg: 'rgba(255, 255, 255, 0.78)',
+        borderGold: 'rgba(192, 108, 132, 0.42)',
+        borderSubtle: 'rgba(107, 144, 128, 0.25)',
+        textMain: '#2d2926',
+        textSecondary: '#57534e',
+        textMuted: '#78716c',
+        accent: '#c06c84',
+        accentLight: '#9f5268',
+        accentSoft: 'rgba(192, 108, 132, 0.13)',
+        calHeaderBg: 'rgba(192, 108, 132, 0.15)',
+        calCellBg: 'rgba(255, 255, 255, 0.85)',
+        calWeekend: '#c06c84',
+        badgeFg: '#ffffff'
+      },
+      gold: {
+        sheetBg: '#2b0912',
+        sheetGradient: 'radial-gradient(circle at 50% 25%, #46101e 0%, #2b0912 65%, #1d050b 100%)',
+        cardBg: 'rgba(253, 248, 240, 0.05)',
+        borderGold: 'rgba(212, 175, 55, 0.48)',
+        borderSubtle: 'rgba(212, 175, 55, 0.22)',
+        textMain: '#fdf8f0',
+        textSecondary: '#e8d8c3',
+        textMuted: '#b89d82',
+        accent: '#d4af37',
+        accentLight: '#f3d57a',
+        accentSoft: 'rgba(212, 175, 55, 0.15)',
+        calHeaderBg: 'rgba(212, 175, 55, 0.18)',
+        calCellBg: 'rgba(253, 248, 240, 0.04)',
+        calWeekend: '#f3d57a',
+        badgeFg: '#1b050a'
+      }
+    };
+
+    // 12 Ayın Her Biri İçin Hem Karanlık (dark) Hem Pastel (pastel) Özel Renk Paletleri
+    const MONTHS_2027 = [
+      {
+        key: 'jan', num: '01', name: 'OCAK', monthIdx: 0, days: 31,
+        darkLabel: 'Gece Laciverti & Buz',
+        pastelLabel: 'Buz Mavisi & Kar Beyazı',
+        quote: '“Sinema, saniyede 24 kare gerçektir.” — Jean-Luc Godard',
+        dark: {
+          sheetBg: '#0d1626',
+          sheetGradient: 'radial-gradient(circle at 25% 20%, #1b3254 0%, #0d1626 62%, #080d17 100%)',
+          cardBg: 'rgba(224, 242, 254, 0.05)',
+          borderGold: 'rgba(56, 189, 248, 0.45)',
+          borderSubtle: 'rgba(56, 189, 248, 0.20)',
+          textMain: '#f0f9ff',
+          textSecondary: '#bae6fd',
+          textMuted: '#7dd3fc',
+          accent: '#38bdf8',
+          accentLight: '#7dd3fc',
+          accentSoft: 'rgba(56, 189, 248, 0.15)',
+          calHeaderBg: 'rgba(56, 189, 248, 0.18)',
+          calCellBg: 'rgba(240, 249, 255, 0.04)',
+          calWeekend: '#7dd3fc',
+          badgeFg: '#082f49'
+        },
+        pastel: {
+          sheetBg: '#f4f9fd',
+          sheetGradient: 'linear-gradient(135deg, #ffffff 0%, #e4f1fb 55%, #dbeafe 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(59, 130, 246, 0.35)',
+          borderSubtle: 'rgba(59, 130, 246, 0.20)',
+          textMain: '#1e3a5f',
+          textSecondary: '#3b608c',
+          textMuted: '#6488b0',
+          accent: '#3b82f6',
+          accentLight: '#2563eb',
+          accentSoft: 'rgba(59, 130, 246, 0.12)',
+          calHeaderBg: 'rgba(59, 130, 246, 0.14)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#2563eb',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'feb', num: '02', name: 'ŞUBAT', monthIdx: 1, days: 28,
+        darkLabel: 'Koyu Vişne & Gül Altını',
+        pastelLabel: 'Pudra Pembe & Gül Kurusu',
+        quote: '“Filmler sadece izlenmez; ruhun derinliklerinde hissedilir.”',
+        dark: {
+          sheetBg: '#270d16',
+          sheetGradient: 'radial-gradient(circle at 75% 20%, #481527 0%, #270d16 62%, #18070d 100%)',
+          cardBg: 'rgba(255, 228, 230, 0.05)',
+          borderGold: 'rgba(251, 113, 133, 0.45)',
+          borderSubtle: 'rgba(251, 113, 133, 0.22)',
+          textMain: '#fff1f2',
+          textSecondary: '#fecdd3',
+          textMuted: '#fda4af',
+          accent: '#fb7185',
+          accentLight: '#fda4af',
+          accentSoft: 'rgba(251, 113, 133, 0.16)',
+          calHeaderBg: 'rgba(251, 113, 133, 0.18)',
+          calCellBg: 'rgba(255, 241, 242, 0.04)',
+          calWeekend: '#fda4af',
+          badgeFg: '#4c0519'
+        },
+        pastel: {
+          sheetBg: '#fdf5f7',
+          sheetGradient: 'linear-gradient(135deg, #fffafa 0%, #fce7ec 55%, #f9d8e0 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(219, 112, 138, 0.38)',
+          borderSubtle: 'rgba(219, 112, 138, 0.20)',
+          textMain: '#4c1d2b',
+          textSecondary: '#7a3b4e',
+          textMuted: '#a36578',
+          accent: '#d96b88',
+          accentLight: '#be4b6a',
+          accentSoft: 'rgba(217, 107, 136, 0.13)',
+          calHeaderBg: 'rgba(217, 107, 136, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#be4b6a',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'mar', num: '03', name: 'MART', monthIdx: 2, days: 31,
+        darkLabel: 'Orman Zümrüdü & Nane',
+        pastelLabel: 'Adaçayı Yeşili & Krem',
+        quote: '“Hayal gücü, beyaz perdedeki en saf gerçekliktir.”',
+        dark: {
+          sheetBg: '#0f221b',
+          sheetGradient: 'radial-gradient(circle at 30% 25%, #1a3b2f 0%, #0f221b 62%, #091611 100%)',
+          cardBg: 'rgba(220, 252, 231, 0.05)',
+          borderGold: 'rgba(52, 211, 153, 0.42)',
+          borderSubtle: 'rgba(52, 211, 153, 0.20)',
+          textMain: '#ecfdf5',
+          textSecondary: '#a7f3d0',
+          textMuted: '#6ee7b7',
+          accent: '#34d399',
+          accentLight: '#6ee7b7',
+          accentSoft: 'rgba(52, 211, 153, 0.15)',
+          calHeaderBg: 'rgba(52, 211, 153, 0.17)',
+          calCellBg: 'rgba(236, 253, 245, 0.04)',
+          calWeekend: '#6ee7b7',
+          badgeFg: '#064e3b'
+        },
+        pastel: {
+          sheetBg: '#f6faf7',
+          sheetGradient: 'linear-gradient(135deg, #fbfaf6 0%, #e4f0e8 55%, #d6e8dc 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(95, 143, 118, 0.38)',
+          borderSubtle: 'rgba(95, 143, 118, 0.20)',
+          textMain: '#1f3a2e',
+          textSecondary: '#3f6353',
+          textMuted: '#698c7c',
+          accent: '#5f8f76',
+          accentLight: '#43735b',
+          accentSoft: 'rgba(95, 143, 118, 0.13)',
+          calHeaderBg: 'rgba(95, 143, 118, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#43735b',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'apr', num: '04', name: 'NİSAN', monthIdx: 3, days: 30,
+        darkLabel: 'Gece Eflatunu & Leylak',
+        pastelLabel: 'Kiraz Çiçeği & Açık Leylak',
+        quote: '“İyi bir film, hayata baktığımız pencereyi yeniden açar.”',
+        dark: {
+          sheetBg: '#211229',
+          sheetGradient: 'radial-gradient(circle at 70% 25%, #3a1e48 0%, #211229 62%, #150b1a 100%)',
+          cardBg: 'rgba(250, 232, 255, 0.05)',
+          borderGold: 'rgba(216, 180, 254, 0.42)',
+          borderSubtle: 'rgba(216, 180, 254, 0.20)',
+          textMain: '#faf5ff',
+          textSecondary: '#e9d5ff',
+          textMuted: '#d8b4fe',
+          accent: '#c084fc',
+          accentLight: '#e9d5ff',
+          accentSoft: 'rgba(192, 132, 252, 0.16)',
+          calHeaderBg: 'rgba(192, 132, 252, 0.18)',
+          calCellBg: 'rgba(250, 245, 255, 0.04)',
+          calWeekend: '#e9d5ff',
+          badgeFg: '#3b0764'
+        },
+        pastel: {
+          sheetBg: '#faf6fd',
+          sheetGradient: 'linear-gradient(135deg, #fdfaff 0%, #f1e6fa 55%, #f9e4f0 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(168, 118, 196, 0.38)',
+          borderSubtle: 'rgba(168, 118, 196, 0.20)',
+          textMain: '#382147',
+          textSecondary: '#614175',
+          textMuted: '#8a6b9e',
+          accent: '#9d6bc0',
+          accentLight: '#7e4ca3',
+          accentSoft: 'rgba(157, 107, 192, 0.13)',
+          calHeaderBg: 'rgba(157, 107, 192, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#7e4ca3',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'may', num: '05', name: 'MAYIS', monthIdx: 4, days: 31,
+        darkLabel: 'Koyu Kehribar & Şampanya',
+        pastelLabel: 'Vanilya Sarısı & Şeftali',
+        quote: '“Her kare yeni bir dünyanın sessiz başlangıcıdır.”',
+        dark: {
+          sheetBg: '#25190c',
+          sheetGradient: 'radial-gradient(circle at 25% 20%, #422c13 0%, #25190c 62%, #160f07 100%)',
+          cardBg: 'rgba(254, 243, 199, 0.05)',
+          borderGold: 'rgba(251, 191, 36, 0.45)',
+          borderSubtle: 'rgba(251, 191, 36, 0.22)',
+          textMain: '#fffbeb',
+          textSecondary: '#fde68a',
+          textMuted: '#fcd34d',
+          accent: '#fbbf24',
+          accentLight: '#fde047',
+          accentSoft: 'rgba(251, 191, 36, 0.15)',
+          calHeaderBg: 'rgba(251, 191, 36, 0.18)',
+          calCellBg: 'rgba(255, 251, 235, 0.04)',
+          calWeekend: '#fde047',
+          badgeFg: '#451a03'
+        },
+        pastel: {
+          sheetBg: '#fefbf2',
+          sheetGradient: 'linear-gradient(135deg, #fffdf7 0%, #fef3d6 55%, #fde6d4 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(217, 155, 56, 0.38)',
+          borderSubtle: 'rgba(217, 155, 56, 0.20)',
+          textMain: '#473212',
+          textSecondary: '#755625',
+          textMuted: '#9e7e4b',
+          accent: '#d99b38',
+          accentLight: '#b87d1e',
+          accentSoft: 'rgba(217, 155, 56, 0.14)',
+          calHeaderBg: 'rgba(217, 155, 56, 0.16)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#b87d1e',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'jun', num: '06', name: 'HAZİRAN', monthIdx: 5, days: 30,
+        darkLabel: 'Derin Okyanus & Turkuaz',
+        pastelLabel: 'Bebek Turkuazı & Açık Mercan',
+        quote: '“Yaz akşamlarının en büyülü sahnesi karanlık sinema salonudur.”',
+        dark: {
+          sheetBg: '#0b2226',
+          sheetGradient: 'radial-gradient(circle at 75% 20%, #143d44 0%, #0b2226 62%, #061417 100%)',
+          cardBg: 'rgba(204, 251, 241, 0.05)',
+          borderGold: 'rgba(45, 212, 191, 0.45)',
+          borderSubtle: 'rgba(45, 212, 191, 0.20)',
+          textMain: '#f0fdfa',
+          textSecondary: '#99f6e4',
+          textMuted: '#5eead4',
+          accent: '#2dd4bf',
+          accentLight: '#5eead4',
+          accentSoft: 'rgba(45, 212, 191, 0.15)',
+          calHeaderBg: 'rgba(45, 212, 191, 0.18)',
+          calCellBg: 'rgba(240, 253, 250, 0.04)',
+          calWeekend: '#fda4af',
+          badgeFg: '#042f2e'
+        },
+        pastel: {
+          sheetBg: '#f3fbfa',
+          sheetGradient: 'linear-gradient(135deg, #f9fefe 0%, #dff4f1 55%, #fae6e3 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(56, 163, 153, 0.38)',
+          borderSubtle: 'rgba(56, 163, 153, 0.20)',
+          textMain: '#163d3a',
+          textSecondary: '#2f6661',
+          textMuted: '#5a8f8a',
+          accent: '#38a399',
+          accentLight: '#238279',
+          accentSoft: 'rgba(56, 163, 153, 0.13)',
+          calHeaderBg: 'rgba(56, 163, 153, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#d96b6b',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'jul', num: '07', name: 'TEMMUZ', monthIdx: 6, days: 31,
+        darkLabel: 'Koyu Terakota & Mercan',
+        pastelLabel: 'Kayısı & Gün Batımı Pembesi',
+        quote: '“Işıklar söner, zaman durur ve hikaye başlar.”',
+        dark: {
+          sheetBg: '#28130d',
+          sheetGradient: 'radial-gradient(circle at 30% 20%, #492215 0%, #28130d 62%, #180b07 100%)',
+          cardBg: 'rgba(255, 237, 213, 0.05)',
+          borderGold: 'rgba(251, 146, 60, 0.45)',
+          borderSubtle: 'rgba(251, 146, 60, 0.22)',
+          textMain: '#fff7ed',
+          textSecondary: '#fed7aa',
+          textMuted: '#fdba74',
+          accent: '#fb923c',
+          accentLight: '#fdba74',
+          accentSoft: 'rgba(251, 146, 60, 0.16)',
+          calHeaderBg: 'rgba(251, 146, 60, 0.18)',
+          calCellBg: 'rgba(255, 247, 237, 0.04)',
+          calWeekend: '#fdba74',
+          badgeFg: '#431407'
+        },
+        pastel: {
+          sheetBg: '#fef7f3',
+          sheetGradient: 'linear-gradient(135deg, #fffbfa 0%, #fde6d8 55%, #fadbe0 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(224, 122, 85, 0.38)',
+          borderSubtle: 'rgba(224, 122, 85, 0.20)',
+          textMain: '#4a2316',
+          textSecondary: '#7a4230',
+          textMuted: '#a36b58',
+          accent: '#e07a55',
+          accentLight: '#c25b36',
+          accentSoft: 'rgba(224, 122, 85, 0.13)',
+          calHeaderBg: 'rgba(224, 122, 85, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#c25b36',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'aug', num: '08', name: 'AĞUSTOS', monthIdx: 7, days: 31,
+        darkLabel: 'Koyu Zeytin & Sıcak Kum',
+        pastelLabel: 'Fıstık Yeşili & Sıcak Bej',
+        quote: '“Unutulmaz bir sahne, yıllar sonra bile hafızada yankılanır.”',
+        dark: {
+          sheetBg: '#1c1f0f',
+          sheetGradient: 'radial-gradient(circle at 70% 25%, #32361a 0%, #1c1f0f 62%, #111309 100%)',
+          cardBg: 'rgba(236, 252, 203, 0.05)',
+          borderGold: 'rgba(163, 230, 53, 0.42)',
+          borderSubtle: 'rgba(163, 230, 53, 0.20)',
+          textMain: '#f7fee7',
+          textSecondary: '#d9f99d',
+          textMuted: '#bef264',
+          accent: '#a3e635',
+          accentLight: '#bef264',
+          accentSoft: 'rgba(163, 230, 53, 0.15)',
+          calHeaderBg: 'rgba(163, 230, 53, 0.17)',
+          calCellBg: 'rgba(247, 254, 231, 0.04)',
+          calWeekend: '#fde047',
+          badgeFg: '#1a2e05'
+        },
+        pastel: {
+          sheetBg: '#f9fbf3',
+          sheetGradient: 'linear-gradient(135deg, #fcfcf8 0%, #ebf3da 55%, #f3ecda 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(128, 158, 72, 0.38)',
+          borderSubtle: 'rgba(128, 158, 72, 0.20)',
+          textMain: '#2e3818',
+          textSecondary: '#51612e',
+          textMuted: '#788a52',
+          accent: '#809e48',
+          accentLight: '#637d31',
+          accentSoft: 'rgba(128, 158, 72, 0.13)',
+          calHeaderBg: 'rgba(128, 158, 72, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#637d31',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'sep', num: '09', name: 'EYLÜL', monthIdx: 8, days: 30,
+        darkLabel: 'Koyu Tarçın & Bal',
+        pastelLabel: 'Latte & Yumuşak Tarçın',
+        quote: '“Sonbahar rüzgarlarıyla festival mevsimi ve yeni keşifler başlar.”',
+        dark: {
+          sheetBg: '#24150b',
+          sheetGradient: 'radial-gradient(circle at 25% 25%, #422512 0%, #24150b 62%, #150c06 100%)',
+          cardBg: 'rgba(254, 243, 199, 0.05)',
+          borderGold: 'rgba(245, 158, 11, 0.45)',
+          borderSubtle: 'rgba(245, 158, 11, 0.22)',
+          textMain: '#fffbeb',
+          textSecondary: '#fde68a',
+          textMuted: '#fbbf24',
+          accent: '#f59e0b',
+          accentLight: '#fbbf24',
+          accentSoft: 'rgba(245, 158, 11, 0.16)',
+          calHeaderBg: 'rgba(245, 158, 11, 0.18)',
+          calCellBg: 'rgba(255, 251, 235, 0.04)',
+          calWeekend: '#fbbf24',
+          badgeFg: '#451a03'
+        },
+        pastel: {
+          sheetBg: '#fbf7f2',
+          sheetGradient: 'linear-gradient(135deg, #fdfbf8 0%, #f3e6d6 55%, #ead8c3 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(176, 125, 78, 0.38)',
+          borderSubtle: 'rgba(176, 125, 78, 0.20)',
+          textMain: '#3d2817',
+          textSecondary: '#69492e',
+          textMuted: '#917053',
+          accent: '#b07d4e',
+          accentLight: '#8f5f34',
+          accentSoft: 'rgba(176, 125, 78, 0.13)',
+          calHeaderBg: 'rgba(176, 125, 78, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#8f5f34',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'oct', num: '10', name: 'EKİM', monthIdx: 9, days: 31,
+        darkLabel: 'Mürdüm & Yanık Turuncu',
+        pastelLabel: 'Pastel Balkabağı & Lavanta',
+        quote: '“Gölgelerin ve ışığın dans ettiği en derin hikayeler.”',
+        dark: {
+          sheetBg: '#200f1c',
+          sheetGradient: 'radial-gradient(circle at 75% 25%, #3c1832 0%, #200f1c 62%, #130811 100%)',
+          cardBg: 'rgba(255, 237, 213, 0.05)',
+          borderGold: 'rgba(249, 115, 22, 0.45)',
+          borderSubtle: 'rgba(249, 115, 22, 0.22)',
+          textMain: '#fff7ed',
+          textSecondary: '#fed7aa',
+          textMuted: '#fb923c',
+          accent: '#f97316',
+          accentLight: '#fb923c',
+          accentSoft: 'rgba(249, 115, 22, 0.16)',
+          calHeaderBg: 'rgba(249, 115, 22, 0.18)',
+          calCellBg: 'rgba(255, 247, 237, 0.04)',
+          calWeekend: '#fb923c',
+          badgeFg: '#431407'
+        },
+        pastel: {
+          sheetBg: '#fbf6f9',
+          sheetGradient: 'linear-gradient(135deg, #fdfafc 0%, #f7e4dc 52%, #ece2f5 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(212, 118, 72, 0.38)',
+          borderSubtle: 'rgba(155, 126, 179, 0.22)',
+          textMain: '#3b242c',
+          textSecondary: '#66434f',
+          textMuted: '#8f6a77',
+          accent: '#d47648',
+          accentLight: '#b3572b',
+          accentSoft: 'rgba(212, 118, 72, 0.13)',
+          calHeaderBg: 'rgba(212, 118, 72, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#8863a8',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'nov', num: '11', name: 'KASIM', monthIdx: 10, days: 30,
+        darkLabel: 'Koyu Bordo & Bakır',
+        pastelLabel: 'Gül Kahvesi & Fildişi',
+        quote: '“Karanlık salonda parlayan perde, dışarıdaki yağmuru unutturur.”',
+        dark: {
+          sheetBg: '#201011',
+          sheetGradient: 'radial-gradient(circle at 30% 25%, #3b1b1c 0%, #201011 62%, #13090a 100%)',
+          cardBg: 'rgba(255, 228, 230, 0.05)',
+          borderGold: 'rgba(225, 29, 72, 0.45)',
+          borderSubtle: 'rgba(225, 29, 72, 0.22)',
+          textMain: '#fff1f2',
+          textSecondary: '#fecdd3',
+          textMuted: '#fb7185',
+          accent: '#e11d48',
+          accentLight: '#fb7185',
+          accentSoft: 'rgba(225, 29, 72, 0.16)',
+          calHeaderBg: 'rgba(225, 29, 72, 0.18)',
+          calCellBg: 'rgba(255, 241, 242, 0.04)',
+          calWeekend: '#fb7185',
+          badgeFg: '#ffffff'
+        },
+        pastel: {
+          sheetBg: '#faf5f4',
+          sheetGradient: 'linear-gradient(135deg, #fcf9f8 0%, #f0dfdf 55%, #e6d1d1 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(173, 104, 108, 0.38)',
+          borderSubtle: 'rgba(173, 104, 108, 0.20)',
+          textMain: '#3d2224',
+          textSecondary: '#693f42',
+          textMuted: '#916468',
+          accent: '#ad686c',
+          accentLight: '#8c494d',
+          accentSoft: 'rgba(173, 104, 108, 0.13)',
+          calHeaderBg: 'rgba(173, 104, 108, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#8c494d',
+          badgeFg: '#ffffff'
+        }
+      },
+      {
+        key: 'dec', num: '12', name: 'ARALIK', monthIdx: 11, days: 31,
+        darkLabel: 'Koyu Çam & Altın',
+        pastelLabel: 'Buzul Nanesi & Şampanya',
+        quote: '“2027 sinema yolculuğunun unutulmaz final sahnesi.”',
+        dark: {
+          sheetBg: '#0c1f18',
+          sheetGradient: 'radial-gradient(circle at 50% 25%, #16372a 0%, #0c1f18 65%, #07130e 100%)',
+          cardBg: 'rgba(254, 249, 195, 0.05)',
+          borderGold: 'rgba(234, 179, 8, 0.45)',
+          borderSubtle: 'rgba(234, 179, 8, 0.22)',
+          textMain: '#fefce8',
+          textSecondary: '#fef08a',
+          textMuted: '#fde047',
+          accent: '#eab308',
+          accentLight: '#fde047',
+          accentSoft: 'rgba(234, 179, 8, 0.16)',
+          calHeaderBg: 'rgba(234, 179, 8, 0.18)',
+          calCellBg: 'rgba(254, 252, 232, 0.04)',
+          calWeekend: '#fde047',
+          badgeFg: '#422006'
+        },
+        pastel: {
+          sheetBg: '#f4faf8',
+          sheetGradient: 'linear-gradient(135deg, #fafdfb 0%, #e1f2ec 55%, #f7eedb 100%)',
+          cardBg: 'rgba(255, 255, 255, 0.82)',
+          borderGold: 'rgba(78, 150, 128, 0.38)',
+          borderSubtle: 'rgba(194, 155, 76, 0.24)',
+          textMain: '#193b31',
+          textSecondary: '#346355',
+          textMuted: '#5e8c7e',
+          accent: '#4e9680',
+          accentLight: '#337561',
+          accentSoft: 'rgba(78, 150, 128, 0.13)',
+          calHeaderBg: 'rgba(78, 150, 128, 0.15)',
+          calCellBg: 'rgba(255, 255, 255, 0.88)',
+          calWeekend: '#b58832',
+          badgeFg: '#ffffff'
+        }
+      }
+    ];
+
+    function createEmptyPosterSlots(count = 8) {
+      return Array.from({ length: count }, (_, idx) => ({
+        id: `slot-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
+        posterUrl: null,
+        title: '',
+        watched: false
+      }));
+    }
+
+    function createInitialState() {
+      const monthsData = {};
+      MONTHS_2027.forEach(m => {
+        monthsData[m.key] = {
+          slots: createEmptyPosterSlots(8),
+          markedDays: {}
+        };
+      });
+      return {
+        theme: 'dark12',
+        activeNav: 'cover',
+        months: monthsData
+      };
+    }
+
+    let state = loadState();
+    let stateDB;
+    let currentUploadTarget = null;
+    let currentDayTarget = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.months && parsed.months.jan && parsed.months.dec) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('Kayıtlı durum okunamadı:', e);
+      }
+      return createInitialState();
+    }
+
+    function openStateDB() {
+      return stateDB ??= new Promise((resolve, reject) => {
+        const request = indexedDB.open(STORAGE_KEY, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('calendar');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function saveState() {
+      try {
+        const db = await openStateDB();
+        await new Promise((resolve, reject) => {
+          const transaction = db.transaction('calendar', 'readwrite');
+          transaction.oncomplete = resolve;
+          transaction.onabort = () => reject(transaction.error);
+          transaction.objectStore('calendar').put(state, STORAGE_KEY);
+        });
+        return true;
+      } catch (e) {
+        console.warn('Takvim kaydedilemedi:', e);
+        showToast('Değişiklikler cihazınıza kaydedilemedi.');
+        return false;
+      }
+    }
+
+    /**
+     * Belirli Bir Sayfa İçin Stil Değişkenlerini Üret
+     */
+    function buildSheetInlineVars(palette) {
+      return [
+        `--sheet-bg: ${palette.sheetBg}`,
+        `--sheet-gradient: ${palette.sheetGradient}`,
+        `--card-bg: ${palette.cardBg}`,
+        `--border-gold: ${palette.borderGold}`,
+        `--border-subtle: ${palette.borderSubtle}`,
+        `--text-main: ${palette.textMain}`,
+        `--text-secondary: ${palette.textSecondary}`,
+        `--text-muted: ${palette.textMuted}`,
+        `--accent: ${palette.accent}`,
+        `--accent-light: ${palette.accentLight}`,
+        `--accent-soft: ${palette.accentSoft}`,
+        `--cal-header-bg: ${palette.calHeaderBg}`,
+        `--cal-cell-bg: ${palette.calCellBg}`,
+        `--cal-weekend: ${palette.calWeekend}`,
+        `--badge-fg: ${palette.badgeFg}`
+      ].join('; ');
+    }
+
+    /**
+     * 2027 Yılı İçin Gerçek Takvim Matrisi (Pazartesi Başlangıçlı: PZT - PAZ)
+     */
+    function get2027MonthMatrix(monthIdx, totalDays) {
+      const firstDayJs = new Date(2027, monthIdx, 1).getDay(); // 0=Paz, 1=Pzt ... 6=Cmt
+      const mondayOffset = (firstDayJs === 0) ? 6 : firstDayJs - 1;
+      const cells = [];
+
+      for (let i = 0; i < mondayOffset; i++) {
+        cells.push(null);
+      }
+      for (let d = 1; d <= totalDays; d++) {
+        cells.push(d);
+      }
+      while (cells.length % 7 !== 0) {
+        cells.push(null);
+      }
+      return cells;
+    }
+
+    /**
+     * Tema Değiştirme ('dark12' | 'pastel12' | 'gold')
+     */
+    function setTheme(themeKey, persist = true) {
+      state.theme = themeKey;
+      if (persist) saveState();
+
+      const body = document.body;
+      body.classList.remove('theme-dark12', 'theme-pastel12', 'theme-gold');
+      body.classList.add(`theme-${themeKey}`);
+
+      const btnDark12 = document.getElementById('btn-theme-dark12');
+      const btnPastel12 = document.getElementById('btn-theme-pastel12');
+      const btnGold = document.getElementById('btn-theme-gold');
+
+      [btnDark12, btnPastel12, btnGold].forEach(btn => {
+        btn.style.background = 'transparent';
+        btn.style.color = 'var(--toolbar-muted)';
+      });
+
+      if (themeKey === 'dark12') {
+        btnDark12.style.background = '#d4af37';
+        btnDark12.style.color = '#141008';
+      } else if (themeKey === 'pastel12') {
+        btnPastel12.style.background = '#c06c84';
+        btnPastel12.style.color = '#ffffff';
+      } else {
+        btnGold.style.background = '#d4af37';
+        btnGold.style.color = '#1b050a';
+      }
+
+      renderNavPills();
+      renderAllSheets();
+    }
+
+    /**
+     * Üst Menü Navigasyon Hapları
+     */
+    function renderNavPills() {
+      const nav = document.getElementById('month-nav-pills');
+      const items = [
+        { key: 'cover', label: 'Kapak', targetId: 'sheet-cover', dotColor: null },
+        ...MONTHS_2027.map(m => ({
+          key: m.key,
+          label: m.name.charAt(0) + m.name.slice(1).toLocaleLowerCase('tr-TR'),
+          targetId: `sheet-${m.key}`,
+          dotColor: state.theme === 'pastel12' ? m.pastel.accent : m.dark.accent
+        }))
+      ];
+
+      nav.innerHTML = items.map(item => {
+        const isActive = state.activeNav === item.key;
+        const showCustomDot = (state.theme === 'dark12' || state.theme === 'pastel12') && item.dotColor;
+        const activeBg = showCustomDot ? item.dotColor : 'var(--toolbar-accent)';
+        const activeColor = state.theme === 'pastel12'
+          ? '#ffffff'
+          : (showCustomDot ? '#0f172a' : 'var(--toolbar-accent-fg)');
+
+        return `
+          <button type="button"
+                  onclick="scrollToSheet('${item.key}', '${item.targetId}')"
+                  class="px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer"
+                  style="background: ${isActive ? activeBg : 'transparent'}; color: ${isActive ? activeColor : 'var(--toolbar-muted)'};">
+            ${(showCustomDot && !isActive) ? `<span class="w-1.5 h-1.5 rounded-full" style="background: ${item.dotColor};"></span>` : ''}
+            <span>${item.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function scrollToSheet(navKey, elementId) {
+      state.activeNav = navKey;
+      renderNavPills();
+      const el = document.getElementById(elementId);
+      if (el) {
+        el.style.scrollMarginTop = `${document.getElementById('top-control-bar').offsetHeight + 12}px`;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    /**
+     * Kapak Sayfası + 12 Aylık Takvim Yapraklarını Render Et
+     */
+    function renderAllSheets() {
+      const container = document.getElementById('calendar-print-container');
+
+      // İstatistik güncelle
+      let totalPosters = 0;
+      let totalWatched = 0;
+      MONTHS_2027.forEach(m => {
+        const slots = state.months[m.key].slots;
+        totalPosters += slots.filter(s => Boolean(s.posterUrl)).length;
+        totalWatched += slots.filter(s => s.watched).length;
+      });
+      document.getElementById('stats-summary').textContent = `Yüklenen Afiş: ${totalPosters} • İzlenen: ${totalWatched}`;
+
+      // Kapak Paleti
+      const coverPalette = COVER_PALETTES[state.theme] || COVER_PALETTES.dark12;
+
+      // 1. KAPAK SAYFASI (Süslemeli çift çerçeve, köşe motifleri, rozet ve sinema makarası amblemi korunmuş;
+      //    istenen açıklama yazısı ve 3 alt bilgi kutusu kaldırılmış)
+      const coverHTML = `
+        <section id="sheet-cover" style="${buildSheetInlineVars(coverPalette)}"
+                 class="calendar-sheet rounded-2xl shadow-2xl flex flex-col justify-between p-8 sm:p-12 select-none">
+          <!-- Zengin Çift Süsleme Çerçevesi -->
+          <div class="absolute inset-5 rounded-2xl border pointer-events-none" style="border-color: var(--border-gold);"></div>
+          <div class="absolute inset-7 rounded-xl border pointer-events-none opacity-60" style="border-color: var(--accent);"></div>
+
+          <!-- Dört Köşe Altın / Pastel Motifleri -->
+          <div class="absolute top-5 left-5 w-7 h-7 border-t-2 border-l-2 rounded-tl-xl pointer-events-none" style="border-color: var(--accent);"></div>
+          <div class="absolute top-5 right-5 w-7 h-7 border-t-2 border-r-2 rounded-tr-xl pointer-events-none" style="border-color: var(--accent);"></div>
+          <div class="absolute bottom-5 left-5 w-7 h-7 border-b-2 border-l-2 rounded-bl-xl pointer-events-none" style="border-color: var(--accent);"></div>
+          <div class="absolute bottom-5 right-5 w-7 h-7 border-b-2 border-r-2 rounded-br-xl pointer-events-none" style="border-color: var(--accent);"></div>
+
+          <!-- Üst Rozet ve Sinema Makarası Amblemi -->
+          <div class="relative z-10 flex flex-col items-center pt-4">
+            <span class="px-4 py-1 rounded-full text-[11px] font-bold uppercase tracking-[0.35em] border mb-5"
+                  style="background: var(--accent-soft); border-color: var(--border-gold); color: var(--accent-light);">
+              ÖZEL EDİSYON • MASA TAKVİMİ
+            </span>
+
+            <div class="w-20 h-20 rounded-2xl flex items-center justify-center border shadow-xl"
+                 style="background: var(--accent-soft); border-color: var(--accent); color: var(--accent);">
+              <svg class="w-11 h-11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <circle cx="12" cy="12" r="9"></circle>
+                <circle cx="12" cy="12" r="2.2"></circle>
+                <circle cx="12" cy="6.8" r="1.3" fill="currentColor"></circle>
+                <circle cx="16.5" cy="9.5" r="1.3" fill="currentColor"></circle>
+                <circle cx="16.5" cy="14.5" r="1.3" fill="currentColor"></circle>
+                <circle cx="12" cy="17.2" r="1.3" fill="currentColor"></circle>
+                <circle cx="7.5" cy="14.5" r="1.3" fill="currentColor"></circle>
+                <circle cx="7.5" cy="9.5" r="1.3" fill="currentColor"></circle>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Merkez Dev Yıl & Ana Başlık -->
+          <div class="relative z-10 my-auto text-center px-6">
+            <div class="font-display-theme text-6xl sm:text-8xl font-extrabold tracking-[0.18em] leading-none mb-3"
+                 style="color: var(--accent);">
+              2027
+            </div>
+
+            <h2 class="font-display-theme text-3xl sm:text-5xl font-bold tracking-wide leading-tight"
+                style="color: var(--text-main);">
+              Film İzleme Masa Takvimi
+            </h2>
+          </div>
+
+          <!-- Alt Süslemeli Ayırıcı Çizgi & Yıldız / Film Motifleri -->
+          <div class="relative z-10 flex flex-col items-center pb-4">
+            <div class="flex items-center gap-4 w-full max-w-md justify-center mb-2">
+              <div class="h-px flex-1" style="background: linear-gradient(to right, transparent, var(--accent));"></div>
+              <span class="text-sm tracking-[0.4em]" style="color: var(--accent);">★ 🎬 ★</span>
+              <div class="h-px flex-1" style="background: linear-gradient(to left, transparent, var(--accent));"></div>
+            </div>
+            <span class="text-[11px] uppercase tracking-[0.35em] font-semibold" style="color: var(--text-muted);">
+              Ocak — Aralık 2027 • 12 Aylık Sinema Seçkisi
+            </span>
+          </div>
+        </section>
+      `;
+
+      // 2. 12 AYLIK TAKVİM SAYFALARI (Ocak - Aralık 2027)
+      const weekdays = ['PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT', 'PAZ'];
+
+      const monthsHTML = MONTHS_2027.map(m => {
+        const mState = state.months[m.key];
+        const matrix = get2027MonthMatrix(m.monthIdx, m.days);
+        const uploadedCount = mState.slots.filter(s => Boolean(s.posterUrl)).length;
+
+        // Aktif temaya göre ayın renk paletini ve etiketini belirle
+        let activePalette = m.dark;
+        let activePaletteLabel = m.darkLabel;
+
+        if (state.theme === 'pastel12') {
+          activePalette = m.pastel;
+          activePaletteLabel = m.pastelLabel;
+        } else if (state.theme === 'gold') {
+          activePalette = COVER_PALETTES.gold;
+          activePaletteLabel = null;
+        }
+
+        // Sol Taraf: 7 Sütunlu Takvim Izgarası
+        const calendarGridHTML = matrix.map((dayNum, idx) => {
+          const isWeekend = (idx % 7 === 5) || (idx % 7 === 6);
+          if (!dayNum) {
+            return `<div class="rounded-lg min-h-[54px] opacity-25 border" style="background: var(--cal-cell-bg); border-color: var(--border-subtle);"></div>`;
+          }
+
+          const mark = mState.markedDays && mState.markedDays[String(dayNum)];
+          const hasDot = mark && mark.dot;
+          const noteText = mark && mark.note ? mark.note : '';
+
+          return `
+            <button type="button" onclick="openDayModal('${m.key}', ${dayNum}, '${m.name}')"
+                 aria-label="${dayNum} ${m.name} ${escapeHTML(noteText)}"
+                 title="Gösterim notu eklemek için tıklayın"
+                 class="rounded-lg p-1.5 min-h-[54px] min-w-0 flex flex-col justify-between text-left border cursor-pointer transition-colors hover:opacity-95"
+                 style="background: var(--cal-cell-bg); border-color: ${hasDot ? 'var(--accent)' : 'var(--border-subtle)'};">
+              <span class="flex items-center justify-between w-full">
+                <span class="text-xs font-bold" style="color: ${isWeekend ? 'var(--cal-weekend)' : 'var(--text-main)'};">
+                  ${dayNum}
+                </span>
+                ${hasDot ? `<span class="text-[10px] leading-none" style="color: var(--accent);">★</span>` : ''}
+              </span>
+              ${noteText ? `
+                <span class="text-[9px] leading-tight w-full font-semibold break-words px-1 py-0.5 rounded"
+                     style="background: var(--accent-soft); color: var(--accent-light);">
+                  ${escapeHTML(noteText)}
+                </span>
+              ` : `<span class="h-2"></span>`}
+            </button>
+          `;
+        }).join('');
+
+        // Sağ Taraf: Aylık Film Seçkisi (2x4 Boş Afiş Çerçeveleri)
+        const posterSlotsHTML = mState.slots.map((slot, sIdx) => {
+          const hasPoster = Boolean(slot.posterUrl);
+          const hasCaption = Boolean(slot.title && slot.title.trim().length > 0);
+
+          return `
+            <div class="flex flex-col min-w-0">
+              <div
+                   class="group relative aspect-[2/3] w-full rounded-xl overflow-hidden cursor-pointer transition-all flex flex-col items-center justify-center ${hasPoster ? 'shadow-md border' : 'poster-slot-empty border-2 border-dashed hover:opacity-90'}"
+                   style="background: var(--card-bg); border-color: ${hasPoster ? 'var(--accent)' : 'var(--border-gold)'};">
+                <button type="button" class="no-print absolute inset-0 z-10 cursor-pointer focus-visible:outline focus-visible:-outline-offset-2"
+                        onclick="triggerPosterUpload('${m.key}', '${slot.id}')"
+                        aria-label="Afiş ${sIdx + 1} ${hasPoster ? 'değiştir' : 'yükle'}"></button>
+                
+                ${hasPoster ? `
+                  <img src="${escapeHTML(slot.posterUrl)}" alt="${escapeHTML(slot.title || 'Film Afişi')}"
+                       class="w-full h-full object-cover" />
+
+                  <!-- İzlendi Rozeti -->
+                  <button type="button"
+                          onclick="toggleSlotWatched(event, '${m.key}', '${slot.id}')"
+                          title="${slot.watched ? 'İzlendi olarak işaretlendi' : 'İzlendi olarak işaretle'}"
+                          aria-pressed="${slot.watched}"
+                          aria-label="İzlendi"
+                          class="${slot.watched ? '' : 'no-print poster-action opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'} absolute z-20 top-1.5 right-1.5 w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shadow transition-all cursor-pointer"
+                          style="background: ${slot.watched ? 'var(--accent)' : 'rgba(0,0,0,0.65)'}; color: ${slot.watched ? 'var(--badge-fg)' : '#ffffff'};">
+                    ✓
+                  </button>
+
+                  <!-- Üzerine Gelince Değiştir / Sil Kontrolü (PDF'te Gizlenir) -->
+                  <div class="no-print poster-action absolute z-20 inset-x-0 bottom-0 bg-black/75 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity p-1.5 flex items-center justify-center gap-1">
+                    <button type="button" onclick="triggerPosterUpload('${m.key}', '${slot.id}')"
+                            class="poster-change-label px-1.5 py-0.5 rounded text-[9px] font-bold bg-white text-gray-900">
+                      Değiştir
+                    </button>
+                    <button type="button"
+                            onclick="removePoster(event, '${m.key}', '${slot.id}')"
+                            class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">
+                      Sil
+                    </button>
+                  </div>
+                ` : `
+                  <div class="empty-slot-ui flex flex-col items-center justify-center text-center p-1.5">
+                    <div class="w-7 h-7 rounded-full flex items-center justify-center mb-1 border"
+                         style="background: var(--accent-soft); border-color: var(--border-gold); color: var(--accent);">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                      </svg>
+                    </div>
+                    <span class="text-[9px] font-semibold leading-tight" style="color: var(--text-muted);">
+                      Afiş #${sIdx + 1}<br/>Yükle
+                    </span>
+                  </div>
+                `}
+              </div>
+
+              <!-- Afiş Altı İsteğe Bağlı Film Adı (Boş bırakılırsa PDF'te gizlenir) -->
+              <input type="text"
+                     value="${escapeHTML(slot.title || '')}"
+                     onchange="updateSlotTitle('${m.key}', '${slot.id}', this)"
+                     aria-label="Afiş ${sIdx + 1} film adı"
+                     maxlength="120"
+                     placeholder="Film adı..."
+                     class="${hasCaption ? '' : 'poster-caption-empty'} mt-1 w-full bg-transparent text-center text-[10px] font-semibold outline-none truncate px-0.5 rounded"
+                     style="color: var(--text-secondary);" />
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <section id="sheet-${m.key}" style="${buildSheetInlineVars(activePalette)}"
+                   class="calendar-sheet rounded-2xl shadow-2xl flex flex-col justify-between p-5 sm:p-7">
+            <!-- İç İnce Çerçeve -->
+            <div class="absolute inset-3 rounded-xl border pointer-events-none opacity-45" style="border-color: var(--border-gold);"></div>
+
+            <!-- Üst Ay Başlığı ve Sinema Sözü -->
+            <div class="relative z-10 flex flex-wrap items-end justify-between gap-2 pb-2.5 border-b"
+                 style="border-color: var(--border-gold);">
+              <div class="flex items-center gap-3">
+                <span class="font-display-theme text-xs sm:text-sm font-bold tracking-[0.22em] px-2.5 py-0.5 rounded-md border"
+                      style="background: var(--accent-soft); border-color: var(--border-gold); color: var(--accent-light);">
+                  ${m.num} • 2027
+                </span>
+                <h2 class="font-display-theme text-2xl sm:text-3xl font-extrabold tracking-wider"
+                    style="color: var(--text-main);">
+                  ${m.name}
+                </h2>
+                ${activePaletteLabel ? `
+                  <span class="hidden md:inline-flex items-center gap-1.5 text-[10px] font-semibold px-2.5 py-0.5 rounded-full border"
+                        style="background: var(--accent-soft); border-color: var(--border-subtle); color: var(--accent-light);">
+                    <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent);"></span>
+                    ${activePaletteLabel}
+                  </span>
+                ` : ''}
+              </div>
+
+              <p class="font-serif-theme italic text-xs hidden sm:block" style="color: var(--text-secondary);">
+                ${escapeHTML(m.quote)}
+              </p>
+            </div>
+
+            <!-- Ana İki Sütunlu Yerleşim: Sol Takvim | Sağ Afişler -->
+            <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto py-3 items-stretch">
+              
+              <!-- SOL TARAF: 2027 Ay Takvimi Izgarası -->
+              <div class="lg:col-span-7 flex flex-col justify-between">
+                <div>
+                  <div class="grid grid-cols-7 gap-1.5 mb-1.5">
+                    ${weekdays.map((dayLabel, wIdx) => `
+                      <div class="text-center text-[11px] font-bold tracking-wider py-1.5 rounded-lg"
+                           style="background: var(--cal-header-bg); color: ${wIdx >= 5 ? 'var(--cal-weekend)' : 'var(--accent-light)'};">
+                        ${dayLabel}
+                      </div>
+                    `).join('')}
+                  </div>
+
+                  <div class="grid grid-cols-7 gap-1.5">
+                    ${calendarGridHTML}
+                  </div>
+                </div>
+
+                <div class="mt-2.5 flex items-center justify-between text-[11px] px-1" style="color: var(--text-muted);">
+                  <span>2027 Takvimi • ${m.days} Gün</span>
+                  <span class="no-print">İpucu: Gösterim işareti koymak için günlere tıklayın</span>
+                </div>
+              </div>
+
+              <!-- SAĞ TARAF: AYLIK FİLM SEÇKİSİ (2x4 Boş Afiş Çerçeveleri) -->
+              <div class="lg:col-span-5 flex flex-col justify-between rounded-xl p-3.5 border"
+                   style="background: var(--card-bg); border-color: var(--border-subtle);">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-2.5 pb-1.5 border-b"
+                       style="border-color: var(--border-subtle);">
+                    <h3 class="font-display-theme text-xs font-bold tracking-[0.18em] uppercase"
+                        style="color: var(--accent-light);">
+                      AYLIK FİLM SEÇKİSİ
+                    </h3>
+
+                    <div class="no-print flex items-center gap-1">
+                      ${mState.slots.length > 4 ? `
+                        <button type="button" onclick="changeSlotCount('${m.key}', -1)"
+                                class="px-2 py-0.5 rounded text-[10px] font-semibold border hover:opacity-85 cursor-pointer"
+                                style="border-color: var(--border-subtle); color: var(--text-muted);">
+                          - Yuva
+                        </button>
+                      ` : ''}
+                      ${mState.slots.length < 12 ? `
+                        <button type="button" onclick="changeSlotCount('${m.key}', 1)"
+                                class="px-2 py-0.5 rounded text-[10px] font-semibold border hover:opacity-85 cursor-pointer"
+                                style="background: var(--accent-soft); border-color: var(--accent); color: var(--accent-light);">
+                          + Yuva Ekle
+                        </button>
+                      ` : ''}
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-4 gap-2">
+                    ${posterSlotsHTML}
+                  </div>
+                </div>
+
+                <div class="mt-2 pt-1.5 border-t flex items-center justify-between text-[10px]"
+                     style="border-color: var(--border-subtle); color: var(--text-muted);">
+                  <span>Afiş: <strong style="color: var(--text-main);">${uploadedCount}</strong> / ${mState.slots.length}</span>
+                  <span>2027 Film İzleme Masa Takvimi</span>
+                </div>
+              </div>
+
+            </div>
+          </section>
+        `;
+      }).join('');
+
+      container.innerHTML = coverHTML + monthsHTML;
+    }
+
+    /**
+     * Film Afişi Yükleme, Güncelleme ve Silme İşlemleri
+     */
+    function triggerPosterUpload(monthKey, slotId) {
+      currentUploadTarget = { monthKey, slotId };
+      const input = document.getElementById('poster-upload-input');
+      input.value = '';
+      input.click();
+    }
+
+    const latestUploads = new WeakMap();
+
+    async function onPosterFileSelected(event) {
+      const file = event.target.files[0];
+      if (!file || !currentUploadTarget) return;
+
+      const { monthKey, slotId } = currentUploadTarget;
+      const slot = state.months[monthKey].slots.find(s => s.id === slotId);
+      if (!slot) return;
+      latestUploads.set(slot, file);
+      const url = URL.createObjectURL(file);
+      try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        if (latestUploads.get(slot) !== file || !state.months[monthKey].slots.includes(slot)) return;
+
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 780 / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        slot.posterUrl = canvas.toDataURL('image/jpeg', 0.88);
+        renderAllSheets();
+        if (await saveState()) showToast('Film afişi çerçeveye eklendi.');
+      } catch (error) {
+        showToast('Afiş açılamadı. JPEG, PNG veya WebP görseli seçin.');
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    async function removePoster(event, monthKey, slotId) {
+      event.stopPropagation();
+      const slot = state.months[monthKey]?.slots.find(s => s.id === slotId);
+      if (!slot) return;
+      latestUploads.delete(slot);
+      slot.posterUrl = null;
+      slot.watched = false;
+      renderAllSheets();
+      if (await saveState()) showToast('Afiş kaldırıldı.');
+    }
+
+    function toggleSlotWatched(event, monthKey, slotId) {
+      event.stopPropagation();
+      const slot = state.months[monthKey]?.slots.find(s => s.id === slotId);
+      if (!slot) return;
+      slot.watched = !slot.watched;
+      saveState();
+      renderAllSheets();
+    }
+
+    function updateSlotTitle(monthKey, slotId, input) {
+      const slot = state.months[monthKey]?.slots.find(s => s.id === slotId);
+      if (!slot) return;
+      slot.title = input.value = input.value.trim();
+      input.classList.toggle('poster-caption-empty', !slot.title);
+      const poster = input.parentElement.querySelector('img');
+      if (poster) poster.alt = slot.title || 'Film Afişi';
+      saveState();
+    }
+
+    function changeSlotCount(monthKey, delta) {
+      const mState = state.months[monthKey];
+      if (!mState) return;
+      if (delta > 0 && mState.slots.length < 12) {
+        mState.slots.push({
+          id: `slot-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          posterUrl: null,
+          title: '',
+          watched: false
+        });
+      } else if (delta < 0 && mState.slots.length > 4) {
+        const lastSlot = mState.slots.at(-1);
+        if ((lastSlot.posterUrl || lastSlot.title) && !confirm('Son afiş yuvası ve içeriği silinsin mi?')) return;
+        mState.slots.pop();
+      }
+      saveState();
+      renderAllSheets();
+    }
+
+    async function clearAllPosters() {
+      if (!confirm('Tüm afişler, film adları ve takvim notları silinsin mi?')) return;
+      const keepTheme = state.theme;
+      state = createInitialState();
+      state.theme = keepTheme;
+      renderAllSheets();
+      if (await saveState()) showToast('Tüm afiş yuvaları ve takvim işaretleri temizlendi.');
+    }
+
+    /**
+     * Takvim Gününe Gösterim İşareti / Kısa Not Ekleme
+     */
+    function openDayModal(monthKey, dayNum, monthName) {
+      currentDayTarget = { monthKey, dayNum, monthName };
+      const existing = state.months[monthKey]?.markedDays?.[String(dayNum)] || { dot: false, note: '' };
+
+      const formattedMonth = monthName.charAt(0) + monthName.slice(1).toLocaleLowerCase('tr-TR');
+      document.getElementById('day-modal-title').textContent = `${dayNum} ${formattedMonth} 2027`;
+      document.getElementById('day-modal-dot').checked = Boolean(existing.dot);
+      document.getElementById('day-modal-text').value = existing.note || '';
+
+      document.getElementById('day-note-modal').showModal();
+    }
+
+    function closeDayModal() {
+      document.getElementById('day-note-modal').close();
+      currentDayTarget = null;
+    }
+
+    function saveDayModal() {
+      if (!currentDayTarget) return;
+      const { monthKey, dayNum } = currentDayTarget;
+      const dot = document.getElementById('day-modal-dot').checked;
+      const note = document.getElementById('day-modal-text').value.trim();
+
+      if (!state.months[monthKey].markedDays) {
+        state.months[monthKey].markedDays = {};
+      }
+
+      if (!dot && !note) {
+        delete state.months[monthKey].markedDays[String(dayNum)];
+      } else {
+        state.months[monthKey].markedDays[String(dayNum)] = { dot, note };
+      }
+
+      saveState();
+      closeDayModal();
+      renderAllSheets();
+    }
+
+    async function downloadCalendarPDF() {
+      const button = document.getElementById('btn-download-pdf');
+      const overlay = document.getElementById('pdf-loading-overlay');
+      const sheets = document.querySelectorAll('.calendar-sheet');
+      const filename = '2027-Film-Izleme-Masa-Takvimi.pdf';
+      button.disabled = true;
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+      try {
+        const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
+        pdf.setProperties({ title: '2027 Film İzleme Masa Takvimi' });
+        const { width, height } = pdf.internal.pageSize;
+        await document.fonts.ready;
+        for (const [index, sheet] of sheets.entries()) {
+          const canvas = await window.html2canvas(sheet, {
+            scale: 2,
+            windowWidth: 1080,
+            windowHeight: 764,
+            scrollX: 0,
+            scrollY: 0,
+            logging: false,
+            ignoreElements: element => element.classList.contains('no-print') ||
+              (element.classList.contains('calendar-sheet') && element !== sheet),
+            onclone: (doc, page) => {
+              doc.body.classList.add('pdf-export-active');
+              for (const graphic of page.querySelectorAll('svg [fill="currentColor"], svg[stroke="currentColor"]')) {
+                const color = doc.defaultView.getComputedStyle(graphic).color;
+                for (const attribute of ['fill', 'stroke']) {
+                  if (graphic.getAttribute(attribute) === 'currentColor') graphic.setAttribute(attribute, color);
+                }
+              }
+              for (const image of page.querySelectorAll('img')) {
+                // html2canvas object-fit uygulamadığı için aynı kırpmayı arka planla oluştur.
+                const poster = doc.createElement('div');
+                poster.className = 'w-full h-full';
+                poster.style.background = `center / cover no-repeat url("${image.src}")`;
+                image.replaceWith(poster);
+              }
+            },
+          });
+          try {
+            if (index > 0) pdf.addPage();
+            pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, width, height);
+          } finally {
+            canvas.width = canvas.height = 0;
+          }
+        }
+        pdf.save(filename);
+        showToast('PDF indirmeye hazır.');
+      } catch (err) {
+        console.error('PDF oluşturma hatası:', err);
+        showToast('PDF oluşturulurken bir sorun oluştu.');
+      } finally {
+        button.disabled = false;
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }
+    }
+
+    /**
+     * Yardımcılar
+     */
+    function escapeHTML(text) {
+      if (!text) return '';
+      return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimeout = null;
+    function showToast(message) {
+      const box = document.getElementById('toast-notification');
+      document.getElementById('toast-text').textContent = message;
+      box.classList.remove('opacity-0', 'translate-y-2');
+      box.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.add('opacity-0', 'translate-y-2');
+        box.classList.remove('opacity-100', 'translate-y-0');
+      }, 2800);
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const db = await openStateDB();
+        const saved = await new Promise((resolve, reject) => {
+          const request = db.transaction('calendar').objectStore('calendar').get(STORAGE_KEY);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        if (saved) state = saved;
+      } catch (error) {
+        console.warn('Takvim kaydı okunamadı:', error);
+      }
+      setTheme(state.theme || 'dark12', false);
+    });
+  </script>
+</body>
+</html>
