@@ -176,6 +176,15 @@
         page-break-after: auto;
         break-after: auto;
       }
+      .month-layout {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+      }
+      .month-layout > :first-child {
+        grid-column: span 7 / span 7;
+      }
+      .month-layout > :last-child {
+        grid-column: span 5 / span 5;
+      }
       .poster-slot-empty .empty-slot-ui {
         display: none !important;
       }
@@ -1352,7 +1361,7 @@
             </div>
 
             <!-- Ana İki Sütunlu Yerleşim: Sol Takvim | Sağ Afişler -->
-            <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto py-3 items-stretch">
+            <div class="month-layout relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto py-3 items-stretch">
               
               <!-- SOL TARAF: 2027 Ay Takvimi Izgarası -->
               <div class="lg:col-span-7 flex flex-col justify-between">
