@@ -139,6 +139,17 @@
       visibility: hidden;
     }
 
+    #pdf-dialog {
+      width: min(28rem, calc(100% - 2rem));
+      color: var(--toolbar-text);
+      background: var(--toolbar-bg);
+      border-color: var(--toolbar-border);
+    }
+
+    #pdf-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.72);
+    }
+
     @media print {
       @page {
         size: A4 landscape;
@@ -216,7 +227,7 @@
   <!-- ========================================================================
        ÜST KONTROL ÇUBUĞU (PDF ve Yazdırma Çıktısında Gizlenir)
        ======================================================================== -->
-  <header id="top-control-bar"
+  <header id="top-control-bar" inert
           class="no-print sticky top-0 z-40 backdrop-blur-md border-b transition-colors duration-300"
           style="background: var(--toolbar-bg); border-color: var(--toolbar-border);">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -281,7 +292,7 @@
         </button>
 
         <!-- PDF İndir (.pdf) Butonu -->
-        <button id="btn-download-pdf" type="button" onclick="downloadCalendarPDF()"
+        <button id="btn-download-pdf" type="button" onclick="prepareCalendarPDF()"
                 class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-lg hover:opacity-95 active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer"
                 style="background: var(--toolbar-accent); color: var(--toolbar-accent-fg);">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -355,16 +366,27 @@
       </div>
   </dialog>
 
-  <!-- PDF Hazırlanıyor Yükleme Ekranı -->
-  <div id="pdf-loading-overlay" role="status"
-       class="no-print fixed inset-0 z-50 hidden flex-col items-center justify-center bg-black/85 backdrop-blur-md text-white p-4 text-center">
-    <div class="w-12 h-12 rounded-full border-4 border-t-transparent animate-spin mb-4"
-         style="border-color: var(--toolbar-accent); border-top-color: transparent;"></div>
-    <p class="font-display-theme text-lg font-bold tracking-wide">2027 Film İzleme Masa Takvimi Oluşturuluyor...</p>
-    <p class="text-xs text-gray-300 mt-1.5 max-w-md">
-      Kapak sayfası ve 12 aylık takvim yaprakları aktif temanız ve yüklediğiniz film afişleriyle A4 yatay PDF formatına dönüştürülüyor.
-    </p>
-  </div>
+  <dialog id="pdf-dialog" aria-labelledby="pdf-dialog-title"
+          class="no-print rounded-2xl p-5 border shadow-2xl">
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <h3 id="pdf-dialog-title" class="font-display-theme text-base font-bold">Takvim PDF’i</h3>
+      <button type="button" onclick="this.closest('dialog').close()" aria-label="Kapat"
+              class="text-sm opacity-70 hover:opacity-100 cursor-pointer">✕</button>
+    </div>
+    <p id="pdf-status" role="status" class="text-xs mb-4"></p>
+    <div id="pdf-actions" hidden>
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <a id="pdf-download" download="2027-Film-Izleme-Masa-Takvimi.pdf"
+           class="px-4 py-2 rounded-xl text-xs font-bold"
+           style="background: var(--toolbar-accent); color: var(--toolbar-accent-fg);">PDF’yi indir</a>
+        <a id="pdf-open" target="_blank" rel="noopener"
+           class="px-3 py-2 rounded-xl text-xs font-semibold border"
+           style="border-color: var(--toolbar-border);">PDF’yi aç</a>
+      </div>
+    </div>
+    <button type="button" onclick="this.closest('dialog').close(); window.print()"
+            class="text-xs underline cursor-pointer">Yazdır veya PDF olarak kaydet</button>
+  </dialog>
 
   <!-- Bildirim Toast Kutusu -->
   <div id="toast-notification" role="status"
@@ -389,6 +411,7 @@
      */
 
     const STORAGE_KEY = 'film_masa_takvimi_2027_state_v5';
+    const LOCAL_FALLBACK_KEY = `${STORAGE_KEY}_fallback`;
 
     // Kapak & Sabit Temalar
     const COVER_PALETTES = {
@@ -953,24 +976,23 @@
       };
     }
 
-    let state = loadState();
+    let state;
     let stateDB;
+    let useLocalFallback = false;
+    let pendingSave = Promise.resolve();
     let currentUploadTarget = null;
     let currentDayTarget = null;
 
-    function loadState() {
+    function readLocalState(key) {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.months && parsed.months.jan && parsed.months.dec) {
-            return parsed;
-          }
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (saved?.months?.jan && saved.months.dec) {
+          return saved;
         }
       } catch (e) {
         console.warn('Kayıtlı durum okunamadı:', e);
       }
-      return createInitialState();
+      return null;
     }
 
     function openStateDB() {
@@ -979,24 +1001,41 @@
         request.onupgradeneeded = () => request.result.createObjectStore('calendar');
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('Takvim deposu açılamadı.'));
       });
     }
 
-    async function saveState() {
-      try {
-        const db = await openStateDB();
-        await new Promise((resolve, reject) => {
-          const transaction = db.transaction('calendar', 'readwrite');
-          transaction.oncomplete = resolve;
-          transaction.onabort = () => reject(transaction.error);
-          transaction.objectStore('calendar').put(state, STORAGE_KEY);
-        });
-        return true;
-      } catch (e) {
-        console.warn('Takvim kaydedilemedi:', e);
-        showToast('Değişiklikler cihazınıza kaydedilemedi.');
-        return false;
-      }
+    async function writeIndexedState() {
+      const db = await openStateDB();
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction('calendar', 'readwrite');
+        transaction.objectStore('calendar').put(state, STORAGE_KEY);
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+      });
+    }
+
+    function saveState() {
+      pendingSave = pendingSave.then(async () => {
+        if (!useLocalFallback) {
+          try {
+            await writeIndexedState();
+            return true;
+          } catch (error) {
+            useLocalFallback = true;
+            console.warn('IndexedDB kaydı yapılamadı:', error);
+          }
+        }
+        try {
+          localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(state));
+          return true;
+        } catch (error) {
+          console.warn('Takvim kaydedilemedi:', error);
+          showToast('Değişiklikler bu tarayıcıda kaydedilemedi.');
+          return false;
+        }
+      });
+      return pendingSave;
     }
 
     /**
@@ -1579,22 +1618,32 @@
       renderAllSheets();
     }
 
-    async function downloadCalendarPDF() {
+    async function prepareCalendarPDF() {
       const button = document.getElementById('btn-download-pdf');
-      const overlay = document.getElementById('pdf-loading-overlay');
+      const dialog = document.getElementById('pdf-dialog');
+      const status = document.getElementById('pdf-status');
+      const actions = document.getElementById('pdf-actions');
+      const download = document.getElementById('pdf-download');
+      const open = document.getElementById('pdf-open');
       const sheets = document.querySelectorAll('.calendar-sheet');
-      const filename = '2027-Film-Izleme-Masa-Takvimi.pdf';
+      if (download.href) URL.revokeObjectURL(download.href);
+      download.removeAttribute('href');
+      open.removeAttribute('href');
+      actions.hidden = true;
+      status.textContent = 'PDF hazırlanıyor…';
       button.disabled = true;
-      overlay.classList.remove('hidden');
-      overlay.classList.add('flex');
+      dialog.showModal();
       try {
         const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
         pdf.setProperties({ title: '2027 Film İzleme Masa Takvimi' });
         const { width, height } = pdf.internal.pageSize;
+        const scale = matchMedia('(pointer: coarse)').matches ? 1.5 : 2;
         await document.fonts.ready;
         for (const [index, sheet] of sheets.entries()) {
+          if (!dialog.open) return;
+          status.textContent = `PDF hazırlanıyor (${index + 1}/${sheets.length})…`;
           const canvas = await window.html2canvas(sheet, {
-            scale: 2,
+            scale,
             windowWidth: 1080,
             windowHeight: 764,
             scrollX: 0,
@@ -1617,24 +1666,34 @@
                 poster.style.background = `center / cover no-repeat url("${image.src}")`;
                 image.replaceWith(poster);
               }
+              for (const input of page.querySelectorAll('input[type="text"]')) {
+                const caption = doc.createElement('span');
+                caption.className = input.className;
+                caption.style.cssText = input.style.cssText;
+                caption.textContent = input.value || '\u00a0';
+                input.replaceWith(caption);
+              }
             },
           });
           try {
+            if (!dialog.open) return;
+            const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+            if (!image) throw new Error('Sayfa görseli oluşturulamadı.');
             if (index > 0) pdf.addPage();
-            pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, width, height);
+            pdf.addImage(new Uint8Array(await image.arrayBuffer()), 'JPEG', 0, 0, width, height);
           } finally {
             canvas.width = canvas.height = 0;
           }
         }
-        pdf.save(filename);
-        showToast('PDF indirmeye hazır.');
+        if (!dialog.open) return;
+        download.href = open.href = URL.createObjectURL(pdf.output('blob'));
+        status.textContent = 'PDF hazır. İndirebilir veya tarayıcıda açabilirsiniz.';
+        actions.hidden = false;
       } catch (err) {
         console.error('PDF oluşturma hatası:', err);
-        showToast('PDF oluşturulurken bir sorun oluştu.');
+        status.textContent = 'PDF hazırlanamadı. Yazdırma seçeneğiyle PDF olarak kaydedebilirsiniz.';
       } finally {
         button.disabled = false;
-        overlay.classList.add('hidden');
-        overlay.classList.remove('flex');
       }
     }
 
@@ -1665,18 +1724,27 @@
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
+      state = readLocalState(LOCAL_FALLBACK_KEY);
       try {
-        const db = await openStateDB();
-        const saved = await new Promise((resolve, reject) => {
-          const request = db.transaction('calendar').objectStore('calendar').get(STORAGE_KEY);
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        });
-        if (saved) state = saved;
+        if (state) {
+          // En güncel yerel kopyayı başarıyla aktardıktan sonra kaldır.
+          await writeIndexedState();
+          localStorage.removeItem(LOCAL_FALLBACK_KEY);
+        } else {
+          const db = await openStateDB();
+          state = await new Promise((resolve, reject) => {
+            const request = db.transaction('calendar').objectStore('calendar').get(STORAGE_KEY);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+        }
       } catch (error) {
+        useLocalFallback = true;
         console.warn('Takvim kaydı okunamadı:', error);
       }
+      state ??= readLocalState(STORAGE_KEY) ?? createInitialState();
       setTheme(state.theme || 'dark12', false);
+      document.getElementById('top-control-bar').inert = false;
     });
   </script>
 </body>
