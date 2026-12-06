@@ -1670,6 +1670,7 @@
                 const caption = doc.createElement('span');
                 caption.className = input.className;
                 caption.style.cssText = input.style.cssText;
+                caption.style.paddingBottom = '4px';
                 caption.textContent = input.value || '\u00a0';
                 input.replaceWith(caption);
               }
